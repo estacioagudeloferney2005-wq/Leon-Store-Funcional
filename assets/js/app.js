@@ -1,7 +1,7 @@
 /**
  * LEON STORE — Sistema de Inventario Visual y Ventas
- * Incluye logo personalizable desde galería, fotos de prendas con compresión automática
- * e IndexedDB para almacenamiento persistente de alta capacidad.
+ * Muestra las prendas disponibles directamente al frente de cada prenda,
+ * permite subir logo desde galería y guarda fotos comprimidas en IndexedDB.
  */
 
 const DB_NAME = 'LeonStoreDB';
@@ -19,7 +19,6 @@ let currentPhotoDataUrl = '';
 // Referencias del DOM
 const tableBody = document.getElementById('tableBody');
 const mobileList = document.getElementById('mobileList');
-const welcomeBanner = document.getElementById('welcomeBanner');
 
 const searchInput = document.getElementById('searchInput');
 const categorySelect = document.getElementById('categorySelect');
@@ -304,6 +303,20 @@ function recordMovement({ garmentId, name, type, deltaQty, unitPrice, reason }) 
   }
 }
 
+/**
+ * Etiqueta de disponibilidad que aparece justo al frente del nombre de cada prenda
+ */
+function getFrontAvailabilityBadge(g) {
+  const n = Number(g.stock) || 0;
+  const min = Number(g.minStock) || 0;
+  if (n === 0) {
+    return '<span class="front-avail-pill out">0 disponibles</span>';
+  }
+  const label = n === 1 ? '1 disponible' : `${n} disponibles`;
+  const extraClass = n <= min ? ' low' : '';
+  return `<span class="front-avail-pill${extraClass}">${label}</span>`;
+}
+
 function renderMetrics() {
   const totalUnits = garments.reduce((sum, g) => sum + Number(g.stock), 0);
   const totalCost = garments.reduce((sum, g) => sum + Number(g.cost) * Number(g.stock), 0);
@@ -325,10 +338,8 @@ function renderMetrics() {
   document.getElementById('mSoldRevenue').textContent = formatCOP(soldRevenue);
   document.getElementById('mSoldUnits').textContent = `${soldUnits} ${soldUnits === 1 ? 'prenda vendida' : 'prendas vendidas'}`;
   document.getElementById('mAlerts').textContent = lowCount + outCount;
-  document.getElementById('mAlertsDetail').textContent = `${lowCount} bajas · ${outCount} agotadas`;
+  document.getElementById('mAlertsDetail').textContent = `${lowCount} bajas · 0 agotadas`.replace('0 agotadas', `${outCount} agotadas`);
   document.getElementById('movCount').textContent = movements.length;
-
-  welcomeBanner.hidden = garments.length > 0;
 }
 
 function getStockBadge(g) {
@@ -378,8 +389,10 @@ function getVisibleGarments() {
 window.openPhotoLightbox = function(id) {
   const g = garments.find(item => item.id === id);
   if (!g || !g.photo) return;
+  const n = Number(g.stock) || 0;
+  const availTxt = n === 1 ? '1 disponible' : `${n} disponibles`;
   document.getElementById('lightboxImg').src = g.photo;
-  document.getElementById('lightboxCaption').textContent = `${g.name} — Talla ${g.size} (${g.color}) · ${formatCOP(g.price)}`;
+  document.getElementById('lightboxCaption').textContent = `${g.name} (${availTxt}) — Talla ${g.size} (${g.color}) · ${formatCOP(g.price)}`;
   photoLightbox.classList.add('open');
 };
 
@@ -395,7 +408,7 @@ function render() {
     const emptyMsg = garments.length === 0
       ? `<div class="empty-box">
            <p style="font-weight:600; color:var(--ink); margin-bottom:6px;">Aún no has registrado prendas en LEON STORE</p>
-           <p style="font-size:0.84rem;">Toca "+ Registrar Prenda" y sube una foto desde tu celular.</p>
+           <p style="font-size:0.84rem;">Toca "+ Registrar Prenda" arriba para agregar tu primera prenda.</p>
          </div>`
       : `<div class="empty-box">
            <p style="font-weight:600; color:var(--ink); margin-bottom:6px;">Sin coincidencias con los filtros actuales</p>
@@ -409,6 +422,7 @@ function render() {
 
   tableBody.innerHTML = list.map(g => {
     const unitGain = Number(g.price) - Number(g.cost);
+    const stockNum = Number(g.stock) || 0;
     const thumbHtml = g.photo
       ? `<img src="${g.photo}" alt="${escapeText(g.name)}" class="garment-thumb" onclick="openPhotoLightbox('${g.id}')" title="Clic para ampliar foto" />`
       : `<div class="garment-thumb-placeholder" title="Sin foto">👕</div>`;
@@ -417,7 +431,10 @@ function render() {
       <tr>
         <td>${thumbHtml}</td>
         <td>
-          <span class="item-title">${escapeText(g.name)}</span>
+          <div class="garment-name-row">
+            <span class="item-title">${escapeText(g.name)}</span>
+            ${getFrontAvailabilityBadge(g)}
+          </div>
           <span class="item-sub">${escapeText(g.brand || 'LEON STORE')}${g.notes ? ' · ' + escapeText(g.notes) : ''}</span>
         </td>
         <td>${escapeText(g.category)}</td>
@@ -432,9 +449,9 @@ function render() {
         </td>
         <td>
           <div class="stock-box">
-            <button type="button" class="qty-btn" onclick="quickStep('${g.id}', -1)" title="Restar 1 unidad">−</button>
-            <span class="qty-num">${g.stock}</span>
-            <button type="button" class="qty-btn" onclick="quickStep('${g.id}', 1)" title="Sumar 1 unidad">+</button>
+            <button type="button" class="qty-btn" onclick="quickStep('${g.id}', -1)" title="Restar 1 prenda">−</button>
+            <span class="qty-num">${stockNum}</span>
+            <button type="button" class="qty-btn" onclick="quickStep('${g.id}', 1)" title="Sumar 1 prenda">+</button>
           </div>
         </td>
         <td>${getStockBadge(g)}</td>
@@ -451,6 +468,7 @@ function render() {
 
   mobileList.innerHTML = list.map(g => {
     const unitGain = Number(g.price) - Number(g.cost);
+    const stockNum = Number(g.stock) || 0;
     const mobileThumb = g.photo
       ? `<img src="${g.photo}" alt="${escapeText(g.name)}" class="m-thumb" onclick="openPhotoLightbox('${g.id}')" />`
       : `<div class="m-thumb-placeholder">👕</div>`;
@@ -461,7 +479,10 @@ function render() {
           <div class="m-top-left">
             ${mobileThumb}
             <div>
-              <h3 style="font-size:0.98rem;">${escapeText(g.name)}</h3>
+              <div class="garment-name-row">
+                <h3 style="font-size:0.98rem;">${escapeText(g.name)}</h3>
+                ${getFrontAvailabilityBadge(g)}
+              </div>
               <p style="font-size:0.78rem; color:var(--ink-dim); margin-top:2px;">${escapeText(g.brand || 'LEON STORE')} · ${escapeText(g.category)}</p>
             </div>
           </div>
@@ -478,7 +499,7 @@ function render() {
         <div class="m-foot">
           <div class="stock-box">
             <button type="button" class="qty-btn" onclick="quickStep('${g.id}', -1)">−</button>
-            <span class="qty-num">${g.stock}</span>
+            <span class="qty-num">${stockNum}</span>
             <button type="button" class="qty-btn" onclick="quickStep('${g.id}', 1)">+</button>
           </div>
           <div class="action-group">
@@ -621,12 +642,15 @@ window.openMovementModal = function(id, defaultType = 'SALE') {
   const g = garments.find(item => item.id === id);
   if (!g) return;
 
+  const n = Number(g.stock) || 0;
+  const availTxt = n === 1 ? '1 disponible' : `${n} disponibles`;
+
   movementForm.reset();
   document.getElementById('movGarmentId').value = g.id;
   document.getElementById('movType').value = defaultType;
   document.getElementById('movQty').value = '1';
   document.getElementById('movGarmentSummary').innerHTML =
-    `<strong>${escapeText(g.name)}</strong> · Talla ${escapeText(g.size)} · Stock actual: <strong>${g.stock}</strong> · Venta: <strong>${formatCOP(g.price)}</strong>`;
+    `<strong>${escapeText(g.name)}</strong> (${availTxt}) · Talla ${escapeText(g.size)} · Venta: <strong>${formatCOP(g.price)}</strong>`;
 
   movementModal.classList.add('open');
   document.getElementById('movQty').focus();
@@ -649,7 +673,7 @@ movementForm.addEventListener('submit', async e => {
   let delta = 0;
   if (type === 'SALE') {
     if (qty > g.stock) {
-      alert(`Solo hay ${g.stock} unidades disponibles de "${g.name}".`);
+      alert(`Solo hay ${g.stock} prendas disponibles de "${g.name}".`);
       return;
     }
     delta = -qty;
@@ -730,7 +754,6 @@ document.getElementById('btnClearHistory').addEventListener('click', async () =>
 
 // Listeners generales
 document.getElementById('btnNewGarment').addEventListener('click', openNewGarment);
-document.getElementById('btnBannerAdd').addEventListener('click', openNewGarment);
 document.getElementById('closeGarmentModal').addEventListener('click', closeGarmentModal);
 document.getElementById('cancelGarmentModal').addEventListener('click', closeGarmentModal);
 
