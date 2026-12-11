@@ -65,48 +65,84 @@ body {
   gap: 14px;
 }
 
-.brand-mark {
-  width: 44px;
-  height: 44px;
+/* Botón interactivo para el logo de la tienda */
+.brand-logo-btn {
+  position: relative;
+  width: 56px;
+  height: 56px;
   border-radius: var(--r-md);
   background: var(--cyan-soft);
-  border: 1px solid rgba(34, 211, 238, 0.35);
+  border: 1.5px solid rgba(34, 211, 238, 0.4);
   color: var(--cyan);
   font-family: 'Space Grotesk', sans-serif;
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: 1.2rem;
   display: grid;
   place-items: center;
   letter-spacing: 0.04em;
+  cursor: pointer;
+  overflow: hidden;
+  padding: 0;
+  flex-shrink: 0;
+  transition: border-color 0.18s ease, transform 0.15s ease;
 }
 
-.brand-title-row {
+.brand-logo-btn:hover {
+  border-color: var(--cyan);
+  transform: scale(1.03);
+}
+
+.brand-logo-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brand-logo-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgba(11, 12, 16, 0.85);
+  border: 1px solid var(--line-strong);
+  font-size: 0.65rem;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.brand-title-block {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
-.brand-title-row h1 {
+.brand-title-block h1 {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 1.4rem;
+  font-size: 1.55rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
-.store-pill {
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--bg-panel-alt);
-  border: 1px solid var(--line-strong);
+.logo-hint-link {
+  background: none;
+  border: none;
   color: var(--ink-dim);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s ease;
 }
 
-.brand-subtitle {
-  font-size: 0.85rem;
-  color: var(--ink-dim);
-  margin-top: 2px;
+.logo-hint-link:hover {
+  color: var(--cyan);
 }
 
 .top-actions {

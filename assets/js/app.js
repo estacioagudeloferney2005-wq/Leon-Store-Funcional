@@ -1,13 +1,14 @@
 /**
  * LEON STORE — Sistema de Inventario Visual y Ventas
- * Incluye carga y compresión automática de fotos desde celular, IndexedDB para alta capacidad
- * de imágenes sin saturar el navegador y control completo de stock y ganancias.
+ * Incluye logo personalizable desde galería, fotos de prendas con compresión automática
+ * e IndexedDB para almacenamiento persistente de alta capacidad.
  */
 
 const DB_NAME = 'LeonStoreDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_GARMENTS = 'garments';
 const STORE_MOVEMENTS = 'movements';
+const STORE_SETTINGS = 'settings';
 
 let db = null;
 let garments = [];
@@ -33,7 +34,14 @@ const movementForm = document.getElementById('movementForm');
 const kardexModal = document.getElementById('kardexModal');
 const photoLightbox = document.getElementById('photoLightbox');
 
-// Controles de foto
+// Controles del Logo de la tienda
+const btnBrandLogo = document.getElementById('btnBrandLogo');
+const btnLogoTextTrigger = document.getElementById('btnLogoTextTrigger');
+const logoFileInput = document.getElementById('logoFileInput');
+const brandLogoImg = document.getElementById('brandLogoImg');
+const brandInitials = document.getElementById('brandInitials');
+
+// Controles de foto de prenda
 const fPhoto = document.getElementById('fPhoto');
 const btnSelectPhoto = document.getElementById('btnSelectPhoto');
 const btnChangePhoto = document.getElementById('btnChangePhoto');
@@ -42,7 +50,7 @@ const photoPreviewWrap = document.getElementById('photoPreviewWrap');
 const photoPreviewImg = document.getElementById('photoPreviewImg');
 
 /**
- * Inicializa IndexedDB (permite almacenar cientos de fotos de prendas sin límite de 5MB de localStorage)
+ * Inicializa IndexedDB con almacenes para prendas, movimientos y configuración (logo)
  */
 function initDB() {
   return new Promise((resolve, reject) => {
@@ -55,6 +63,9 @@ function initDB() {
       }
       if (!database.objectStoreNames.contains(STORE_MOVEMENTS)) {
         database.createObjectStore(STORE_MOVEMENTS, { keyPath: 'id' });
+      }
+      if (!database.objectStoreNames.contains(STORE_SETTINGS)) {
+        database.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
       }
     };
 
@@ -93,6 +104,26 @@ function saveAllToStore(storeName, items) {
   });
 }
 
+function getSetting(key) {
+  return new Promise(resolve => {
+    if (!db) return resolve(null);
+    const tx = db.transaction(STORE_SETTINGS, 'readonly');
+    const req = tx.objectStore(STORE_SETTINGS).get(key);
+    req.onsuccess = () => resolve(req.result ? req.result.value : null);
+    req.onerror = () => resolve(null);
+  });
+}
+
+function setSetting(key, value) {
+  return new Promise((resolve, reject) => {
+    if (!db) return resolve();
+    const tx = db.transaction(STORE_SETTINGS, 'readwrite');
+    tx.objectStore(STORE_SETTINGS).put({ key, value });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 async function persistAll() {
   try {
     await Promise.all([
@@ -106,10 +137,9 @@ async function persistAll() {
 }
 
 /**
- * Comprime y redimensiona automáticamente la foto tomada desde el celular
- * para que cargue instantáneamente y ocupe mínimo espacio (~60-120 KB por foto).
+ * Comprime y redimensiona imágenes automáticamente (ideal para fotos de celular)
  */
-function compressImageFile(file, maxWidth = 800, quality = 0.78) {
+function compressImageFile(file, maxWidth = 800, quality = 0.8) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = e => {
@@ -129,7 +159,8 @@ function compressImageFile(file, maxWidth = 800, quality = 0.78) {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const compressedDataUrl = canvas.toDataURL(outputType, quality);
         resolve(compressedDataUrl);
       };
       img.onerror = reject;
@@ -140,6 +171,50 @@ function compressImageFile(file, maxWidth = 800, quality = 0.78) {
   });
 }
 
+/* =========================================================
+   GESTIÓN DEL LOGO PERSONALIZADO DE LA TIENDA
+   ========================================================= */
+function applyBrandLogo(logoDataUrl) {
+  if (logoDataUrl) {
+    brandLogoImg.src = logoDataUrl;
+    brandLogoImg.hidden = false;
+    brandInitials.hidden = true;
+    btnLogoTextTrigger.textContent = 'Cambiar logo';
+  } else {
+    brandLogoImg.src = '';
+    brandLogoImg.hidden = true;
+    brandInitials.hidden = false;
+    btnLogoTextTrigger.textContent = '+ Subir logo';
+  }
+}
+
+btnBrandLogo.addEventListener('click', () => logoFileInput.click());
+btnLogoTextTrigger.addEventListener('click', () => logoFileInput.click());
+
+logoFileInput.addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    toast('Selecciona una imagen válida para el logo');
+    return;
+  }
+
+  try {
+    const optimizedLogo = await compressImageFile(file, 320, 0.88);
+    await setSetting('storeLogo', optimizedLogo);
+    applyBrandLogo(optimizedLogo);
+    toast('Logo de LEON STORE actualizado');
+  } catch (err) {
+    console.error('Error al guardar el logo:', err);
+    toast('No se pudo cargar el logo');
+  }
+});
+
+/* =========================================================
+   GESTIÓN DE FOTOS DE PRENDAS
+   ========================================================= */
 function updatePhotoUI(dataUrl) {
   currentPhotoDataUrl = dataUrl || '';
   if (currentPhotoDataUrl) {
@@ -692,13 +767,15 @@ btnOnlyAlerts.addEventListener('click', () => {
   render();
 });
 
-// Arranque inicial cargando los datos guardados
+// Arranque inicial cargando logo, prendas e historial guardados
 (async function boot() {
   try {
     await initDB();
+    const savedLogo = await getSetting('storeLogo');
+    applyBrandLogo(savedLogo);
+
     garments = await getAllFromStore(STORE_GARMENTS);
     movements = await getAllFromStore(STORE_MOVEMENTS);
-    // Ordenar más recientes primero
     garments.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     movements.sort((a, b) => (b.at || 0) - (a.at || 0));
   } catch (err) {
